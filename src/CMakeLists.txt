@@ -1,0 +1,24 @@
+option(AV2OBU_SMALL_FOOTPRINT "small footprint build" OFF)
+
+if(AV2OBU_SMALL_FOOTPRINT)
+  message(STATUS "src: small footprint selected")
+  add_compile_definitions(SMALL_FOOTPRINT)
+else()
+  message(STATUS "src: normal footprint selected")
+  add_compile_definitions(FDUMP_DEFINE)
+  add_compile_definitions(FPRINT_ERRORS)
+endif()
+
+add_library(av2obu
+    rtc_common.cc
+    av2_common.cc
+    av2_utils.cc
+)
+
+target_include_directories(av2obu PUBLIC ../include/)
+
+# https://cmake.org/cmake/help/latest/guide/tutorial/index.html#adding-a-version-number-and-configured-header-file
+configure_file(config.h.in config.h)
+
+# this allows the 'config.h' file to be used throughout the program
+target_include_directories(av2obu PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
