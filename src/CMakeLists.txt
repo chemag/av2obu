@@ -35,6 +35,7 @@ add_library(av2obu
     av2_ccso_params_parser.cc
     av2_global_motion_params_parser.cc
     av2_frame_header_parser.cc
+    av2_tile_group_parser.cc
 )
 
 target_include_directories(av2obu PUBLIC ../include/)
