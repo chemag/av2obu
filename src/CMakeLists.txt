@@ -20,6 +20,7 @@ add_library(av2obu
     av2_sequence_header_parser.cc
     av2_multi_frame_header_parser.cc
     av2_multistream_decoder_operation_parser.cc
+    av2_layer_config_record_parser.cc
 )
 
 target_include_directories(av2obu PUBLIC ../include/)
