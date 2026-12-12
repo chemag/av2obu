@@ -18,6 +18,12 @@ the spec sections. The reference implementation used for validation is AVM
 header syntax element it reads, is the field-by-field reference of the
 media checker (Section 5).
 
+Similar projects include [h264nal](https://github.com/chemag/h264nal),
+[h265nal](https://github.com/chemag/h265nal),
+[h266nal](https://github.com/chemag/h266nal),
+[vp9hdr](https://github.com/chemag/vp9hdr), and
+[av1obu](https://github.com/chemag/av1obu).
+
 
 # 1. Supported Syntax
 
