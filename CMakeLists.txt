@@ -14,7 +14,8 @@ set(CMAKE_CXX_STANDARD 14)
 # The checks come from .clang-tidy in the source root, not from a -checks
 # argument here, so that an editor reading the same file reports the same
 # findings. Without either, clang-tidy enables nothing and exits with
-# "Error: no checks enabled", which is what this target used to do.
+# "Error: no checks enabled". "make tidy" in the source root configures a
+# clang build in build/tidy and runs this target.
 #
 # Only the .cc files are listed. Headers are analysed as part of the
 # translation units that include them, selected by HeaderFilterRegex;

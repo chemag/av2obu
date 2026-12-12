@@ -2,20 +2,23 @@
 # pick up .clang-tidy (clangd, and so on), so that the two agree on what
 # counts as a finding.
 #
-# Check groups were chosen by counting what each costs on this tree:
+# Check groups were chosen by counting what each costs on this tree
+# (clang-tidy 23, the src/ files "make tidy" runs on, before the findings
+# were fixed):
 #
-#   clang-analyzer-*     0    the static analyzer is clean, keep it that way
-#   performance-*        0    likewise
-#   bugprone-*          45    10 once the two noisy checks below are off
-#   modernize-*        376    argues against the C++14 target
-#   readability-*      433
-#   cert-*             490
-#   misc-*             535
+#   clang-analyzer-*     1
+#   performance-*        2
+#   bugprone-*         115    90 once the two noisy checks below are off
+#   modernize-*        448    argues against the C++14 target
+#   readability-*     1189
+#   misc-*            1087
+#   cert-*             533
 #
-# The last four are left off: several hundred findings cannot be triaged,
-# and drown the ones worth acting on. bugprone-integer-division, in this
-# set, is the check that flags reading a bit width as
-# Ceil(Log2(a / b + 1)) with integer division, which crashed the parser.
+# The last four are left off: hundreds of findings each cannot be triaged,
+# and drown the ones worth acting on. The ones kept are clean ("make tidy"
+# reports nothing), so a new finding stands out. Of those, clang-analyzer-*
+# is the path sensitive analyzer, which is the group most likely to catch
+# the memory errors the fuzzers find in the parsers.
 ---
 Checks: >
   -*,

@@ -32,3 +32,14 @@ check-debug:
 	  cmake --build $$dir --parallel $(JOBS) && \
 	  ctest --test-dir $$dir --output-on-failure || exit 1; \
 	done
+
+
+# clang-tidy over src/ (the checks in .clang-tidy), from a clang build that
+# exports compile_commands.json: the av2obu-tidy target in CMakeLists.txt.
+.PHONY: tidy
+
+tidy:
+	cmake -S . -B build/tidy -DCMAKE_BUILD_TYPE=Debug \
+	  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+	  -DBUILD_CLANG_FUZZER=OFF
+	cmake --build build/tidy --target av2obu-tidy
