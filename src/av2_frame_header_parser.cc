@@ -218,9 +218,11 @@ struct Parse {
         scores[static_cast<size_t>(unmapped)].score = 0x7fffffff;
       }
     }
-    // bubble_sort_ref_scores()
-    for (size_t i = scores.size(); i-- > 1;) {
-      for (size_t j = 0; j < i; j++) {
+    // bubble_sort_ref_scores(): pass i bubbles the largest of the first i
+    // scores to scores[i - 1]. The bound is tested before it is decremented,
+    // so an empty list (no valid reference) does not wrap.
+    for (size_t i = scores.size(); i > 1; i--) {
+      for (size_t j = 0; j + 1 < i; j++) {
         if (scores[j].score > scores[j + 1].score) {
           std::swap(scores[j], scores[j + 1]);
         }

@@ -63,4 +63,46 @@ TEST_F(Av2BitstreamParserTest, TestTemporalUnit) {
   }
 }
 
+TEST_F(Av2BitstreamParserTest, TestInterFrameWithoutReferences) {
+  // a temporal delimiter, the sequence header, and the first inter frame
+  // of av2.420.8bit.obu, without the key frame before it, so that no
+  // reference slot is valid when the inter frame derives its references
+  // (an empty list of reference scores). bubble_sort_ref_scores() used to
+  // decrement its loop bound past 0 on an empty list (an unsigned overflow
+  // report in the fuzzers).
+  // fuzzer::conv: data
+  const uint8_t buffer[] = {
+      // clang-format off
+      0x01, 0x08, 0x18, 0x04, 0x80, 0x0a, 0x00, 0x1d,
+      0xeb, 0xe3, 0xc1, 0xe6, 0x00, 0x00, 0x00, 0xe6,
+      0xee, 0x68, 0x09, 0xab, 0xf3, 0xbb, 0xf5, 0x26,
+      0xe6, 0x56, 0x84, 0x0f, 0x1c, 0xf8, 0x00, 0xc8,
+      0x50, 0x08, 0x60, 0xf0, 0x43, 0xc0, 0x20, 0x92,
+      0xea, 0x3a, 0xa0
+      // clang-format on
+  };
+
+  // fuzzer::conv: begin
+  ParsingOptions parsing_options;
+  auto bitstream = Av2BitstreamParser::ParseBitstream(buffer, arraysize(buffer),
+                                                      parsing_options);
+  // fuzzer::conv: end
+
+  ASSERT_TRUE(bitstream != nullptr);
+
+  ASSERT_EQ(3, bitstream->obus.size());
+  EXPECT_EQ(0, bitstream->unparsed_length);
+  EXPECT_EQ(OBU_TEMPORAL_DELIMITER, bitstream->obus[0]->obu_header->obu_type);
+  EXPECT_EQ(OBU_SEQUENCE_HEADER, bitstream->obus[1]->obu_header->obu_type);
+  EXPECT_EQ(OBU_REGULAR_TILE_GROUP, bitstream->obus[2]->obu_header->obu_type);
+  ASSERT_TRUE(bitstream->obus[2]->tile_group != nullptr);
+  const auto& frame_header = bitstream->obus[2]->tile_group->frame_header;
+  ASSERT_TRUE(frame_header != nullptr);
+  EXPECT_EQ(INTER_FRAME, frame_header->FrameType);
+  EXPECT_EQ(176, frame_header->FrameWidth);
+  EXPECT_EQ(144, frame_header->FrameHeight);
+  // no valid reference slot, so no reference
+  EXPECT_EQ(0, frame_header->NumTotalRefs);
+}
+
 }  // namespace av2obu
