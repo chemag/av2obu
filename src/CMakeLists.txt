@@ -30,6 +30,7 @@ add_library(av2obu
     av2_metadata_parser.cc
     av2_quantization_params_parser.cc
     av2_segmentation_params_parser.cc
+    av2_filter_params_parser.cc
 )
 
 target_include_directories(av2obu PUBLIC ../include/)
