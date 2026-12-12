@@ -75,6 +75,7 @@ endif()
 
 # Recurse into source code subdirectories.
 add_subdirectory(src)
+add_subdirectory(tools)
 option(BUILD_AV2_TESTS "Build av2 gtests" ON)
 if(BUILD_AV2_TESTS)
   enable_testing()
@@ -86,6 +87,9 @@ include(GNUInstallDirs)
 install(TARGETS av2obu
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+install(TARGETS av2obu-bin
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 install(DIRECTORY include/
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/av2obu
