@@ -1,0 +1,278 @@
+--- a/avm_dsp/bitreader_buffer.h
++++ b/avm_dsp/bitreader_buffer.h
+@@ -79,6 +79,77 @@
+ 
+ uint32_t avm_rb_read_uleb(struct avm_read_bit_buffer *rb);
+ 
++// Syntax element trace (AVM_RB_TRACE builds only): every read through
++// the functions above is logged, with its position in the temporal unit
++// passed to avm_rb_trace_new_tu(), to the file named by the AVM_RB_TRACE
++// environment variable, one CSV line per read:
++//   tu,bit_offset,num_bits,value,kind,file:line
++void avm_rb_trace_new_tu(const uint8_t *data, size_t size);
++int avm_rb_trace_bit(struct avm_read_bit_buffer *rb, const char *file,
++                     int line);
++int avm_rb_trace_literal(struct avm_read_bit_buffer *rb, int bits,
++                         const char *file, int line);
++uint32_t avm_rb_trace_unsigned_literal(struct avm_read_bit_buffer *rb,
++                                       int bits, const char *file, int line);
++int avm_rb_trace_inv_signed_literal(struct avm_read_bit_buffer *rb, int bits,
++                                    const char *file, int line);
++uint32_t avm_rb_trace_uvlc(struct avm_read_bit_buffer *rb, const char *file,
++                           int line);
++int32_t avm_rb_trace_svlc(struct avm_read_bit_buffer *rb, const char *file,
++                          int line);
++uint32_t avm_rb_trace_rice_golomb(struct avm_read_bit_buffer *rb, int k,
++                                  const char *file, int line);
++uint16_t avm_rb_trace_primitive_refsubexpfin(struct avm_read_bit_buffer *rb,
++                                             uint16_t n, uint16_t k,
++                                             uint16_t ref, const char *file,
++                                             int line);
++int16_t avm_rb_trace_signed_primitive_refsubexpfin(
++    struct avm_read_bit_buffer *rb, uint16_t n, uint16_t k, int16_t ref,
++    const char *file, int line);
++uint16_t avm_rb_trace_primitive_quniform(struct avm_read_bit_buffer *rb,
++                                         uint16_t n, const char *file,
++                                         int line);
++uint16_t avm_rb_trace_primitive_ref_quniform(struct avm_read_bit_buffer *rb,
++                                             uint16_t n, uint16_t r,
++                                             const char *file, int line);
++uint32_t avm_rb_trace_uleb(struct avm_read_bit_buffer *rb, const char *file,
++                           int line);
++void avm_rb_trace_bytes(const uint8_t *data, size_t size, const char *file,
++                        int line);
++int avm_uleb_trace_decode(const uint8_t *buffer, size_t available,
++                          uint64_t *value, size_t *length, const char *file,
++                          int line);
++
++#if defined(AVM_RB_TRACE) && !defined(AVM_RB_TRACE_IMPL)
++// avm_uleb_decode() reads leb128() values from the bytes, not through a bit
++// buffer: trace it too
++#include "avm/avm_integer.h"
++#define avm_uleb_decode(buffer, available, value, length)            \
++  avm_uleb_trace_decode((buffer), (available), (value), (length), \
++                        __FILE__, __LINE__)
++#define avm_rb_read_bit(rb) avm_rb_trace_bit((rb), __FILE__, __LINE__)
++#define avm_rb_read_literal(rb, b) \
++  avm_rb_trace_literal((rb), (b), __FILE__, __LINE__)
++#define avm_rb_read_unsigned_literal(rb, b) \
++  avm_rb_trace_unsigned_literal((rb), (b), __FILE__, __LINE__)
++#define avm_rb_read_inv_signed_literal(rb, b) \
++  avm_rb_trace_inv_signed_literal((rb), (b), __FILE__, __LINE__)
++#define avm_rb_read_uvlc(rb) avm_rb_trace_uvlc((rb), __FILE__, __LINE__)
++#define avm_rb_read_svlc(rb) avm_rb_trace_svlc((rb), __FILE__, __LINE__)
++#define avm_rb_read_rice_golomb(rb, k) \
++  avm_rb_trace_rice_golomb((rb), (k), __FILE__, __LINE__)
++#define avm_rb_read_primitive_refsubexpfin(rb, n, k, r) \
++  avm_rb_trace_primitive_refsubexpfin((rb), (n), (k), (r), __FILE__, __LINE__)
++#define avm_rb_read_signed_primitive_refsubexpfin(rb, n, k, r)              \
++  avm_rb_trace_signed_primitive_refsubexpfin((rb), (n), (k), (r), __FILE__, \
++                                             __LINE__)
++#define avm_rb_read_primitive_quniform(rb, n) \
++  avm_rb_trace_primitive_quniform((rb), (n), __FILE__, __LINE__)
++#define avm_rb_read_primitive_ref_quniform(rb, n, r) \
++  avm_rb_trace_primitive_ref_quniform((rb), (n), (r), __FILE__, __LINE__)
++#define avm_rb_read_uleb(rb) avm_rb_trace_uleb((rb), __FILE__, __LINE__)
++#endif  // AVM_RB_TRACE && !AVM_RB_TRACE_IMPL
++
+ #ifdef __cplusplus
+ }  // extern "C"
+ #endif
+--- a/avm_dsp/bitreader_buffer.c
++++ b/avm_dsp/bitreader_buffer.c
+@@ -14,6 +14,12 @@
+ 
+ #include "config/avm_config.h"
+ 
++#define AVM_RB_TRACE_IMPL 1
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "avm/avm_integer.h"
+ #include "avm_dsp/bitreader_buffer.h"
+ #include "avm_dsp/recenter.h"
+ #include "avm_ports/bitops.h"
+@@ -204,3 +210,142 @@
+   value = quotient * M + remainder;
+   return value;
+ }
++
++// Syntax element trace (see bitreader_buffer.h).
++static FILE *trace_fp = NULL;
++static int trace_init = 0;
++static int trace_tu = -1;
++static const uint8_t *trace_base = NULL;
++static size_t trace_size = 0;
++static int trace_depth = 0;
++
++void avm_rb_trace_new_tu(const uint8_t *data, size_t size) {
++  if (!trace_init) {
++    const char *path = getenv("AVM_RB_TRACE");
++    trace_fp = (path != NULL) ? fopen(path, "w") : NULL;
++    trace_init = 1;
++  }
++  trace_tu++;
++  trace_base = data;
++  trace_size = size;
++}
++
++static uint32_t trace_begin(struct avm_read_bit_buffer *rb) {
++  trace_depth++;
++  return rb->bit_offset;
++}
++
++static void trace_end(struct avm_read_bit_buffer *rb, uint32_t start,
++                      int64_t value, const char *kind, const char *file,
++                      int line) {
++  trace_depth--;
++  if (trace_fp == NULL || trace_depth != 0) return;
++  long long pos = -1;
++  if (trace_base != NULL && rb->bit_buffer >= trace_base &&
++      rb->bit_buffer < trace_base + trace_size) {
++    pos = (long long)(rb->bit_buffer - trace_base) * 8 + start;
++  }
++  const char *name = strrchr(file, '/');
++  fprintf(trace_fp, "%d,%lld,%u,%lld,%s,%s:%d\n", trace_tu, pos,
++          rb->bit_offset - start, (long long)value, kind,
++          name ? name + 1 : file, line);
++}
++
++void avm_rb_trace_bytes(const uint8_t *data, size_t size, const char *file,
++                        int line) {
++  if (trace_fp != NULL && trace_depth == 0 && trace_base != NULL &&
++      data >= trace_base && data + size <= trace_base + trace_size &&
++      size > 0) {
++    const char *name = strrchr(file, '/');
++    fprintf(trace_fp, "%d,%lld,%u,%lld,%s,%s:%d\n", trace_tu,
++            (long long)(data - trace_base) * 8, (unsigned)(size * 8), 0LL,
++            "bytes", name ? name + 1 : file, line);
++  }
++}
++
++int avm_uleb_trace_decode(const uint8_t *buffer, size_t available,
++                          uint64_t *value, size_t *length, const char *file,
++                          int line) {
++  const int ret = avm_uleb_decode(buffer, available, value, length);
++  if (ret == 0 && trace_fp != NULL && trace_depth == 0 && trace_base != NULL &&
++      buffer >= trace_base && buffer < trace_base + trace_size) {
++    const char *name = strrchr(file, '/');
++    fprintf(trace_fp, "%d,%lld,%u,%lld,%s,%s:%d\n", trace_tu,
++            (long long)(buffer - trace_base) * 8, (unsigned)(*length * 8),
++            (long long)*value, "leb128", name ? name + 1 : file, line);
++  }
++  return ret;
++}
++
++#define TRACE_WRAP(ret, kind, call)          \
++  const uint32_t start = trace_begin(rb);    \
++  const ret value = call;                    \
++  trace_end(rb, start, (int64_t)value, kind, file, line); \
++  return value
++
++int avm_rb_trace_bit(struct avm_read_bit_buffer *rb, const char *file,
++                     int line) {
++  TRACE_WRAP(int, "f", avm_rb_read_bit(rb));
++}
++
++int avm_rb_trace_literal(struct avm_read_bit_buffer *rb, int bits,
++                         const char *file, int line) {
++  TRACE_WRAP(int, "f", avm_rb_read_literal(rb, bits));
++}
++
++uint32_t avm_rb_trace_unsigned_literal(struct avm_read_bit_buffer *rb,
++                                       int bits, const char *file, int line) {
++  TRACE_WRAP(uint32_t, "f", avm_rb_read_unsigned_literal(rb, bits));
++}
++
++int avm_rb_trace_inv_signed_literal(struct avm_read_bit_buffer *rb, int bits,
++                                    const char *file, int line) {
++  TRACE_WRAP(int, "su", avm_rb_read_inv_signed_literal(rb, bits));
++}
++
++uint32_t avm_rb_trace_uvlc(struct avm_read_bit_buffer *rb, const char *file,
++                           int line) {
++  TRACE_WRAP(uint32_t, "uvlc", avm_rb_read_uvlc(rb));
++}
++
++int32_t avm_rb_trace_svlc(struct avm_read_bit_buffer *rb, const char *file,
++                          int line) {
++  TRACE_WRAP(int32_t, "svlc", avm_rb_read_svlc(rb));
++}
++
++uint32_t avm_rb_trace_rice_golomb(struct avm_read_bit_buffer *rb, int k,
++                                  const char *file, int line) {
++  TRACE_WRAP(uint32_t, "rg", avm_rb_read_rice_golomb(rb, k));
++}
++
++uint16_t avm_rb_trace_primitive_refsubexpfin(struct avm_read_bit_buffer *rb,
++                                             uint16_t n, uint16_t k,
++                                             uint16_t ref, const char *file,
++                                             int line) {
++  TRACE_WRAP(uint16_t, "subexp",
++             avm_rb_read_primitive_refsubexpfin(rb, n, k, ref));
++}
++
++int16_t avm_rb_trace_signed_primitive_refsubexpfin(
++    struct avm_read_bit_buffer *rb, uint16_t n, uint16_t k, int16_t ref,
++    const char *file, int line) {
++  TRACE_WRAP(int16_t, "subexp",
++             avm_rb_read_signed_primitive_refsubexpfin(rb, n, k, ref));
++}
++
++uint16_t avm_rb_trace_primitive_quniform(struct avm_read_bit_buffer *rb,
++                                         uint16_t n, const char *file,
++                                         int line) {
++  TRACE_WRAP(uint16_t, "ns", avm_rb_read_primitive_quniform(rb, n));
++}
++
++uint16_t avm_rb_trace_primitive_ref_quniform(struct avm_read_bit_buffer *rb,
++                                             uint16_t n, uint16_t r,
++                                             const char *file, int line) {
++  TRACE_WRAP(uint16_t, "refns", avm_rb_read_primitive_ref_quniform(rb, n, r));
++}
++
++uint32_t avm_rb_trace_uleb(struct avm_read_bit_buffer *rb, const char *file,
++                           int line) {
++  TRACE_WRAP(uint32_t, "leb128", avm_rb_read_uleb(rb));
++}
+--- a/av2/av2_dx_iface.c
++++ b/av2/av2_dx_iface.c
+@@ -908,6 +908,10 @@
+                                       void *user_priv) {
+   avm_codec_err_t res = AVM_CODEC_OK;
+ 
++#if defined(AVM_RB_TRACE)
++  if (data != NULL) avm_rb_trace_new_tu(data, data_sz);
++#endif
++
+ #if CONFIG_INSPECTION
+   if (user_priv != 0) {
+     return decoder_inspect(ctx, data, data_sz, user_priv);
+--- a/av2/decoder/obu.c
++++ b/av2/decoder/obu.c
+@@ -816,6 +816,10 @@
+                                 OBU_METADATA_TYPE metadata_type,
+                                 const uint8_t *data, size_t sz,
+                                 avm_metadata_insert_flags_t insert_flag) {
++#ifdef AVM_RB_TRACE
++  // the metadata payloads that are copied as bytes (not parsed)
++  avm_rb_trace_bytes(data, sz, __FILE__, __LINE__);
++#endif  // AVM_RB_TRACE
+   AV2_COMMON *const cm = &pbi->common;
+   if (!pbi->metadata) {
+     pbi->metadata = avm_img_metadata_array_alloc(0);
+@@ -1385,6 +1389,13 @@
+   }
+ 
+   assert(bytes_read <= total_size);
++#ifdef AVM_RB_TRACE
++  // the muh_header_extension_byte bytes (skipped)
++  if (bytes_read < total_size) {
++    avm_rb_trace_bytes(data + bytes_read, total_size - bytes_read, __FILE__,
++                       __LINE__);
++  }
++#endif  // AVM_RB_TRACE
+   return total_size;
+ }
+ 
