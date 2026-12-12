@@ -37,6 +37,7 @@ add_library(av2obu
     av2_frame_header_parser.cc
     av2_tile_group_parser.cc
     av2_obu_parser.cc
+    av2_ivf_parser.cc
 )
 
 target_include_directories(av2obu PUBLIC ../include/)
