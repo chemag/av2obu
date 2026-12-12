@@ -257,4 +257,57 @@ TEST_F(Av2MetadataParserTest, TestGroupSuffix) {
   EXPECT_TRUE(metadata->units[2].metadata_unit == nullptr);
 }
 
+TEST_F(Av2MetadataParserTest, TestShortItuT35) {
+  // metadata_short_obu() with an ITU-T T.35 unit: the country code 0xFF,
+  // its extension byte, and 2 payload bytes (hand-made)
+  // fuzzer::conv: data
+  const uint8_t buffer[] = {
+      // clang-format off
+      0x22, 0x03, 0xff, 0x01, 0xab, 0xcd, 0x80
+      // clang-format on
+  };
+
+  // fuzzer::conv: begin
+  auto metadata =
+      Av2MetadataParser::ParseMetadataShort(buffer, arraysize(buffer));
+  // fuzzer::conv: end
+
+  ASSERT_TRUE(metadata != nullptr);
+
+  EXPECT_EQ(METADATA_TYPE_ITUT_T35, metadata->metadata_type);
+  ASSERT_TRUE(metadata->metadata_unit != nullptr);
+  EXPECT_EQ(4, metadata->metadata_unit->metadataPayloadSize);
+  EXPECT_EQ(0xff, metadata->metadata_unit->itu_t_t35_country_code);
+  EXPECT_EQ(0x01,
+            metadata->metadata_unit->itu_t_t35_country_code_extension_byte);
+  EXPECT_THAT(metadata->metadata_unit->itu_t_t35_payload_bytes,
+              ::testing::ElementsAreArray({0xab, 0xcd}));
+}
+
+TEST_F(Av2MetadataParserTest, TestShortItuT35TooShort) {
+  // metadata_short_obu() with ITU-T T.35 units too short for their country
+  // code (metadataPayloadSize 0), and for the extension byte that country
+  // code 0xFF needs (metadataPayloadSize 1). t35PayloadSize used to be
+  // decremented even when the byte was not read, wrapping to 2^64 - 1
+  // (an unsigned overflow report in the fuzzers).
+  // fuzzer::conv: data
+  const uint8_t buffer[] = {
+      // clang-format off
+      0x22, 0x03, 0x80
+      // clang-format on
+  };
+
+  // fuzzer::conv: begin
+  auto metadata =
+      Av2MetadataParser::ParseMetadataShort(buffer, arraysize(buffer));
+  // fuzzer::conv: end
+
+  EXPECT_TRUE(metadata == nullptr);
+
+  const uint8_t buffer_ff[] = {0x22, 0x03, 0xff, 0x80};
+  auto metadata_ff =
+      Av2MetadataParser::ParseMetadataShort(buffer_ff, sizeof(buffer_ff));
+  EXPECT_TRUE(metadata_ff == nullptr);
+}
+
 }  // namespace av2obu

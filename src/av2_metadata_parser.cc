@@ -173,13 +173,19 @@ Av2MetadataParser::ParseMetadataUnit(BitBuffer* bb, uint64_t metadata_type,
   switch (metadata_type) {
     case METADATA_TYPE_ITUT_T35: {
       // metadata_itut_t35( metadataPayloadSize ) (Section 5.17.4)
+      // (each byte read is taken off t35PayloadSize only once it is read,
+      // so a payload too short for it does not wrap the size)
       uint64_t t35_payload_size = size;
       ok = (t35_payload_size >= 1) && ReadF(bb, 8, mu->itu_t_t35_country_code);
-      t35_payload_size -= 1;
+      if (ok) {
+        t35_payload_size -= 1;
+      }
       if (ok && mu->itu_t_t35_country_code == 0xFF) {
         ok = (t35_payload_size >= 1) &&
              ReadF(bb, 8, mu->itu_t_t35_country_code_extension_byte);
-        t35_payload_size -= 1;
+        if (ok) {
+          t35_payload_size -= 1;
+        }
       }
       // itu_t_t35_payload_bytes  le(t35PayloadSize)
       ok = ok && ReadBytes(bb, t35_payload_size, mu->itu_t_t35_payload_bytes);
