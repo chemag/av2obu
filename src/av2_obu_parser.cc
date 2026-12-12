@@ -332,9 +332,9 @@ void Av2ObuParser::ObuState::fdump(FILE* outfp, int indent_level,
     tile_group->fdump(outfp, indent_level);
   }
 #define FDUMP_PAYLOAD(payload)               \
-  if (payload != nullptr) {                  \
+  if ((payload) != nullptr) {                \
     fdump_indent_level(outfp, indent_level); \
-    payload->fdump(outfp, indent_level);     \
+    (payload)->fdump(outfp, indent_level);   \
   }
   FDUMP_PAYLOAD(multistream_decoder_operation)
   FDUMP_PAYLOAD(layer_config_record)

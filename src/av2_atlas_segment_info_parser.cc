@@ -17,7 +17,7 @@ namespace av2obu {
 
 namespace {
 // a limit on the number of regions/segments, to bound the parser memory
-const uint32_t kMaxAtlasCount = 1 << 16;
+const uint32_t kMaxAtlasCount = 1U << 16U;
 }  // namespace
 
 // Parse the atlas segment info OBU from the supplied buffer.

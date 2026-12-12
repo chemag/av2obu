@@ -17,18 +17,18 @@
 
 namespace {
 uint32_t read_le16(const uint8_t* p) {
-  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8);
+  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8U);
 }
 
 uint32_t read_le32(const uint8_t* p) {
-  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
-         (static_cast<uint32_t>(p[2]) << 16) |
-         (static_cast<uint32_t>(p[3]) << 24);
+  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8U) |
+         (static_cast<uint32_t>(p[2]) << 16U) |
+         (static_cast<uint32_t>(p[3]) << 24U);
 }
 
 uint64_t read_le64(const uint8_t* p) {
   return static_cast<uint64_t>(read_le32(p)) |
-         (static_cast<uint64_t>(read_le32(p + 4)) << 32);
+         (static_cast<uint64_t>(read_le32(p + 4)) << 32U);
 }
 }  // namespace
 

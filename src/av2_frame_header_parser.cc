@@ -48,7 +48,8 @@ struct Parse {
   Av2XlayerContext* ctx;
   uint32_t first_picture_in_tu;
   uint32_t NumRefFrames;
-  int64_t AllowedFrames = -1;
+  // a bit mask of the reference slots that can be used (all, by default)
+  uint64_t AllowedFrames = ~uint64_t{0};
   uint32_t explicitRefFrameMap = 0;
   // ScoresDistance[] (Section 7.7)
   std::array<int32_t, kNumRefFrames> ScoresDistance = {};
@@ -87,10 +88,14 @@ struct Parse {
     }
     int64_t max_disp = GetMaxDispOrderHint(true);
     int64_t disp = fh->OrderHintLsbs;
-    int64_t bits = sh->OrderHintBits;
-    int64_t offset = max_disp - ((int64_t{1} << bits) >> 1) - fh->OrderHintLsbs;
+    uint32_t bits = sh->OrderHintBits;
+    int64_t offset = max_disp -
+                     static_cast<int64_t>((uint64_t{1} << bits) >> 1U) -
+                     fh->OrderHintLsbs;
     if (offset >= 0) {
-      disp += ((offset >> bits) + 1) << bits;
+      // offset is not negative here: shift it as a uint64_t
+      disp += static_cast<int64_t>(
+          ((static_cast<uint64_t>(offset) >> bits) + 1U) << bits);
     }
     return static_cast<int32_t>(disp);
   }
@@ -117,7 +122,7 @@ struct Parse {
       map_order_hint[i] = -1;
       if (FirstSlotWithRef(i) && ref(i).RefOrderHint != kRestrictedOh &&
           (!fh->IsBridge || i == fh->bridge_frame_ref_idx) &&
-          (AllowedFrames & (int64_t{1} << i)) && TLDep(i) && MLDep(i)) {
+          (AllowedFrames & (uint64_t{1} << i)) != 0 && TLDep(i) && MLDep(i)) {
         bool valid = true;
         if (check_res) {
           uint64_t w = fh->FrameWidth, h = fh->FrameHeight;
@@ -153,7 +158,7 @@ struct Parse {
                        static_cast<int64_t>(ref(i).RefMLayerId);
       int64_t score;
       if (max_disp > fh->OrderHint) {
-        score = t_dist * (1 << kDistWeightBits) + q;
+        score = t_dist * static_cast<int64_t>(1U << kDistWeightBits) + q;
       } else {
         int64_t capped = std::min<int64_t>(t_dist, kDecayDistCap);
         score = kDistScoreLookup[std::max<int64_t>(capped, 0)] +
@@ -237,7 +242,7 @@ struct Parse {
     if (check_res && !fh->IsBridge) {
       for (uint32_t i = 0; i < NumRefFrames; i++) {
         if (ref(i).RefValid && ref(i).RefOrderHint == kRestrictedOh &&
-            TLDep(i) && MLDep(i) && (AllowedFrames & (int64_t{1} << i)) &&
+            TLDep(i) && MLDep(i) && (AllowedFrames & (uint64_t{1} << i)) != 0 &&
             fh->NumTotalRefs < sh->ActiveNumRefFrames) {
           fh->ref_frame_idx[fh->NumTotalRefs] = i;
           fh->NumTotalRefs++;
@@ -349,8 +354,8 @@ struct Parse {
 
   // compute_image_size() (Section 5.18.4.4)
   bool ComputeImageSize() {
-    fh->MiCols = 2 * ((fh->FrameWidth + 7) >> 3);
-    fh->MiRows = 2 * ((fh->FrameHeight + 7) >> 3);
+    fh->MiCols = 2 * ((fh->FrameWidth + 7) >> 3U);
+    fh->MiRows = 2 * ((fh->FrameHeight + 7) >> 3U);
     // The products are taken in uint64_t, and the differences in int64_t:
     // each offset is at most the maximum frame size minus 1 (Section
     // 6.4.1), but nothing bounds their sum, so the cropping window can be
@@ -882,7 +887,7 @@ bool Parse::ParseInfo() {
       return false;
     }
   }
-  AllowedFrames = -1;
+  AllowedFrames = ~uint64_t{0};
   if (fh->IsRegular && ctx->OlkEncountered && !first_picture_in_tu) {
     AllowedFrames = 0;
     for (uint32_t i = 0; i < kMaxNumMlayers; i++) {
@@ -1215,9 +1220,13 @@ bool Parse::ParseRest() {
     } else if (ClosestPast != kNone && ClosestFuture != kNone) {
       const auto& r0 = ref(fh->ref_frame_idx[ClosestPast]);
       const auto& r1 = ref(fh->ref_frame_idx[ClosestFuture]);
-      fh->BaseQIdx = (r0.RefBaseQIdx + r1.RefBaseQIdx + 1) >> 1;
+      fh->BaseQIdx = (r0.RefBaseQIdx + r1.RefBaseQIdx + 1U) >> 1U;
+      // the deltas can be negative, and the spec's >> is an arithmetic
+      // right shift, which is what >> does on a signed value here
+      // NOLINTBEGIN(bugprone-signed-bitwise)
       fh->DeltaQUAc = (r0.RefDeltaQUAc + r1.RefDeltaQUAc + 1) >> 1;
       fh->DeltaQVAc = (r0.RefDeltaQVAc + r1.RefDeltaQVAc + 1) >> 1;
+      // NOLINTEND(bugprone-signed-bitwise)
     }
     fh->header_only = true;
     return true;
@@ -1542,7 +1551,7 @@ void Av2FrameHeaderParser::UpdateReferenceFrames(
   context->FrameCounter += 1;
   uint32_t first = 1;
   for (uint32_t i = 0; i < kNumRefFrames; i++) {
-    if (((fh.refresh_frame_flags >> i) & 1) == 0) {
+    if (((fh.refresh_frame_flags >> i) & 1U) == 0) {
       continue;
     }
     auto& r = context->refs[i];

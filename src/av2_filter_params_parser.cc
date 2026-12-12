@@ -82,8 +82,8 @@ Av2FilterParamsParser::ParseDeblockingFilterParams(
         if (!ReadF(bit_buffer, df_par_bits, df->df_delta_q[i])) {
           return nullptr;
         }
-        df->DfDeltaQ[i] =
-            static_cast<int32_t>(df->df_delta_q[i]) - (1 << (df_par_bits - 1));
+        df->DfDeltaQ[i] = static_cast<int32_t>(df->df_delta_q[i]) -
+                          static_cast<int32_t>(1U << (df_par_bits - 1));
       } else {
         df->DfDeltaQ[i] = (i == 1) ? df->DfDeltaQ[0] : 0;
       }
@@ -129,7 +129,7 @@ Av2FilterParamsParser::ParseGdfParams(BitBuffer* bit_buffer,
          i++) {
       a |= input.MiRowStarts[i];
     }
-    if (a & 16) {
+    if (a & 16U) {
       gdf_blk_size = 64;
     }
   }

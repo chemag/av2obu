@@ -266,8 +266,8 @@ bool ReadLeb128(BitBuffer* bit_buffer, uint64_t& value,
     if (!bit_buffer->ReadBits(8, leb128_byte)) {
       return false;
     }
-    value |= (static_cast<uint64_t>(leb128_byte & 0x7f) << (i * 7));
-    if (!(leb128_byte & 0x80)) {
+    value |= (static_cast<uint64_t>(leb128_byte & 0x7fU) << (i * 7));
+    if (!(leb128_byte & 0x80U)) {
       if (leb128_bytes != nullptr) {
         *leb128_bytes = i + 1;
       }
@@ -333,8 +333,8 @@ bool ReadSvlc(BitBuffer* bit_buffer, int32_t& value) noexcept {
     return false;
   }
   // half = (value + 1) >> 1
-  int64_t half = (static_cast<int64_t>(uvalue) + 1) >> 1;
-  value = static_cast<int32_t>((uvalue & 1) ? half : -half);
+  int64_t half = static_cast<int64_t>((uint64_t{uvalue} + 1U) >> 1U);
+  value = static_cast<int32_t>((uvalue & 1U) ? half : -half);
   return scope.Done(value);
 }
 
@@ -367,10 +367,10 @@ bool ReadSu(BitBuffer* bit_buffer, size_t n, int32_t& value) noexcept {
     return false;
   }
   // signMask = 1 << (n - 1); if (value & signMask) value -= 2 * signMask
-  int64_t sign_mask = static_cast<int64_t>(1) << (n - 1);
+  const uint64_t sign_mask = uint64_t{1} << (n - 1);
   int64_t svalue = static_cast<int64_t>(bits);
-  if (svalue & sign_mask) {
-    svalue -= 2 * sign_mask;
+  if ((bits & sign_mask) != 0) {
+    svalue -= 2 * static_cast<int64_t>(sign_mask);
   }
   value = static_cast<int32_t>(svalue);
   return scope.Done(value);
@@ -400,7 +400,7 @@ bool ReadNs(BitBuffer* bit_buffer, uint32_t n, uint32_t& value) noexcept {
     return false;
   }
   value =
-      static_cast<uint32_t>((static_cast<uint64_t>(v) << 1) - m + extra_bit);
+      static_cast<uint32_t>((static_cast<uint64_t>(v) << 1U) - m + extra_bit);
   return scope.Done(value);
 }
 
@@ -464,7 +464,7 @@ bool DecodeSubexp(BitBuffer* bit_buffer, int32_t num_syms, uint32_t k,
     if (b2 > 30) {
       return false;
     }
-    int64_t a = static_cast<int64_t>(1) << b2;
+    int64_t a = static_cast<int64_t>(uint64_t{1} << b2);
     if (num_syms <= mk + 3 * a) {
       // subexp_final_bits  ns(numSyms - mk)
       uint32_t subexp_final_bits;
@@ -496,14 +496,15 @@ bool DecodeSubexp(BitBuffer* bit_buffer, int32_t num_syms, uint32_t k,
   }
 }
 
-// Section 5.18.9.6 ("Inverse recenter function").
+// Section 5.18.9.6 ("Inverse recenter function"). v is a decode_subexp()
+// value, so it is never negative, and v & 1 and v >> 1 are v % 2 and v / 2.
 int32_t InverseRecenter(int32_t r, int32_t v) noexcept {
   if (v > 2 * r) {
     return v;
-  } else if (v & 1) {
-    return r - ((v + 1) >> 1);
+  } else if (v % 2 != 0) {
+    return r - ((v + 1) / 2);
   }
-  return r + (v >> 1);
+  return r + (v / 2);
 }
 
 // Section 5.18.9.4 ("Decode unsigned subexp with ref syntax").
@@ -514,7 +515,8 @@ bool DecodeUnsignedSubexpWithRef(BitBuffer* bit_buffer, int32_t mx, int32_t r,
   if (!DecodeSubexp(bit_buffer, mx, k, v)) {
     return false;
   }
-  if ((static_cast<int64_t>(r) << 1) <= mx) {
+  // (r << 1) <= mx, with r possibly negative: a multiplication
+  if (2 * static_cast<int64_t>(r) <= mx) {
     value = InverseRecenter(r, v);
   } else {
     value = mx - 1 - InverseRecenter(mx - 1 - r, v);
@@ -539,7 +541,7 @@ bool DecodeSignedSubexpWithRef(BitBuffer* bit_buffer, int32_t low, int32_t high,
 uint32_t FloorLog2(uint64_t x) noexcept {
   uint32_t s = 0;
   while (x > 1) {
-    x >>= 1;
+    x >>= 1U;
     s++;
   }
   return s;
@@ -555,7 +557,7 @@ uint32_t CeilLog2(uint32_t x) noexcept {
   uint64_t p = 2;
   while (p < x) {
     i++;
-    p <<= 1;
+    p <<= 1U;
   }
   return i;
 }
@@ -575,11 +577,14 @@ int32_t Round2Signed(int64_t x, uint32_t n) noexcept {
   if (n == 0) {
     return static_cast<int32_t>(x);
   }
-  int64_t round = static_cast<int64_t>(1) << (n - 1);
+  // Round2( x, n ) on |x|, with the sign put back: the shift is on a value
+  // that is not negative, so take it in uint64_t
+  const uint64_t round = uint64_t{1} << (n - 1);
   if (x >= 0) {
-    return static_cast<int32_t>((x + round) >> n);
+    return static_cast<int32_t>((static_cast<uint64_t>(x) + round) >> n);
   }
-  return static_cast<int32_t>(-((-x + round) >> n));
+  return static_cast<int32_t>(
+      -static_cast<int64_t>((static_cast<uint64_t>(-x) + round) >> n));
 }
 
 // Section 5.18.7.7: tile_log2( blkSize, target ) {

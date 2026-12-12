@@ -130,7 +130,7 @@ int32_t GetTranslatedPcWiener(uint32_t m, uint32_t j) {
   int32_t coeff = Round2Signed(kPcWienerFilters0[filt][j],
                                kPcWienerPrecBits - kWienerNsPrecBits);
   int32_t min = kWienerNsTapsMin[0][j];
-  int32_t max = min + (1 << kWienerNsTapsK[0][j]) - 1;
+  int32_t max = min + static_cast<int32_t>(1U << kWienerNsTapsK[0][j]) - 1;
   return Clip3(min, max, coeff);
 }
 
@@ -271,7 +271,7 @@ std::unique_ptr<Av2LrParamsParser::WienerNsFilterState> ReadFrameWienerNsFilter(
       group = pred_group;
     }
     uint32_t n = group_counts[group];
-    int32_t ref = static_cast<int32_t>(group_base[group] + (n >> 1));
+    int32_t ref = static_cast<int32_t>(group_base[group] + (n >> 1U));
     uint32_t match_index;
     if (n == 0) {
       return nullptr;
@@ -357,7 +357,8 @@ std::unique_ptr<Av2LrParamsParser::WienerNsFilterState> ReadFrameWienerNsFilter(
       if (!filter->merged_param[c]) {
         if (kWienerNsTapsPresent[p][subset][j]) {
           // decode_signed_subexp_with_ref( min, min + (1 << k), v, k - 3 )
-          if (!DecodeSignedSubexpWithRef(bit_buffer, min, min + (1 << k), v,
+          if (!DecodeSignedSubexpWithRef(bit_buffer, min,
+                                         min + static_cast<int32_t>(1U << k), v,
                                          k - 3, v)) {
             return nullptr;
           }
@@ -514,7 +515,7 @@ Av2LrParamsParser::ParseLrParams(BitBuffer* bit_buffer,
   }
   lr->UsesLr = uses_luma_lr || uses_chroma_lr;
   uint32_t max_sub = std::max(input.SubsamplingX, input.SubsamplingY);
-  lr->LoopRestorationSize[0] = kRestorationTileSizeMax >> 3;
+  lr->LoopRestorationSize[0] = kRestorationTileSizeMax >> 3U;
   lr->LoopRestorationSize[1] = kRestorationTileSizeMax >> (3 + max_sub);
   if (uses_luma_lr) {
     uint32_t shift;

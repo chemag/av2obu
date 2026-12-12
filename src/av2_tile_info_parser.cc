@@ -62,11 +62,13 @@ std::vector<uint32_t> Av2TileInfoParser::UniformSpacing(
 bool Av2TileInfoParser::UniformEligible(uint32_t tile_log2,
                                         uint32_t sb_num) noexcept {
   // tileNum = 1 << tileLog2
-  int64_t tile_num = static_cast<int64_t>(1) << tile_log2;
+  const uint64_t tile_num = uint64_t{1} << tile_log2;
   // tileWidth = (sbNum + tileNum - 1) >> tileLog2
-  int64_t tile_width = (sb_num + tile_num - 1) >> tile_log2;
+  const int64_t tile_width =
+      static_cast<int64_t>((sb_num + tile_num - 1) >> tile_log2);
   // lastTileWidth = sbNum - (tileNum - 1) * tileWidth
-  int64_t last_tile_width = sb_num - (tile_num - 1) * tile_width;
+  const int64_t last_tile_width =
+      sb_num - static_cast<int64_t>(tile_num - 1) * tile_width;
   return tile_width >= 1 && last_tile_width >= 1;
 }
 
@@ -77,8 +79,8 @@ Av2TileInfoParser::ParseTileParams(BitBuffer* bit_buffer,
   // Section 5.18.7.3 ("Tile params syntax") of the AV2 spec.
   auto tile_params = std::make_unique<TileParamsState>();
 
-  uint32_t mi_cols = 2 * ((input.frame_width + 7) >> 3);
-  uint32_t mi_rows = 2 * ((input.frame_height + 7) >> 3);
+  uint32_t mi_cols = 2 * ((input.frame_width + 7) >> 3U);
+  uint32_t mi_rows = 2 * ((input.frame_height + 7) >> 3U);
   uint32_t sb4x4 = SbSizeNum4x4(input.sb_size);
   uint32_t sb_shift = SbSizeMiLog2(input.sb_size);
   uint32_t sb_cols = (mi_cols + sb4x4 - 1) >> sb_shift;

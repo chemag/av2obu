@@ -164,8 +164,8 @@ const uint32_t kGmAbsAlphaBits = 9;
 const uint32_t kGmAlphaPrecBits = 10;
 const uint32_t kGmAbsTransBits = 14;
 const uint32_t kGmTransPrecBits = 3;
-const int32_t kGmAlphaMax = (1 << kGmAbsAlphaBits) - 1;
-const int32_t kGmTransMax = (1 << kGmAbsTransBits) - 1;
+const int32_t kGmAlphaMax = static_cast<int32_t>((1U << kGmAbsAlphaBits) - 1U);
+const int32_t kGmTransMax = static_cast<int32_t>((1U << kGmAbsTransBits) - 1U);
 const uint32_t kNumGmParams = 6;
 const uint32_t kMaxNumPlanes = 3;
 const uint32_t kWienerNsClasses = 16;
@@ -176,10 +176,11 @@ const uint32_t kWienerNsPrecBits = 7;
 const uint32_t kPcWienerPrecBits = 7;
 const uint32_t kNumPcWienerFilters = 64;
 const uint32_t kPcWienerCoeffs = 13;
-const int32_t kDeltaDcquantBits = 5;
-const int32_t kDeltaDcquantMax = (1 << (kDeltaDcquantBits - 2));
+const uint32_t kDeltaDcquantBits = 5;
+const int32_t kDeltaDcquantMax =
+    static_cast<int32_t>(1U << (kDeltaDcquantBits - 2U));
 const int32_t kDeltaDcquantMin =
-    (kDeltaDcquantMax - (1 << kDeltaDcquantBits) + 1);
+    (kDeltaDcquantMax - static_cast<int32_t>(1U << kDeltaDcquantBits) + 1);
 
 // Section 6.17.5 ("Filtering structures"): loop restoration types
 // (FrameRestorationType), as indexed by lr_tools_disable[][].

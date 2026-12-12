@@ -183,7 +183,7 @@ Av2OperatingPointSetParser::ParseOperatingPointSet(
     if (!byte_alignment(bb)) {
       return nullptr;
     }
-    op.opsBytes = (get_position(bb) - start_pos) >> 3;
+    op.opsBytes = (get_position(bb) - start_pos) >> 3U;
     ops->operating_points.push_back(op);
   }
   return ops;

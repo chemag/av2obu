@@ -60,9 +60,9 @@ Av2CcsoParamsParser::ParseCcsoParams(BitBuffer* bit_buffer,
   }
   if (input.ccso_unit_matches_sb_size) {
     ccso->CcsoLumaSizeLog2 = SbSizeMiLog2(input.SbSize) + kMiSizeLog2;
-  } else if ((a & 63) == 0) {
+  } else if ((a & 63U) == 0) {
     ccso->CcsoLumaSizeLog2 = 8;
-  } else if ((a & 31) == 0) {
+  } else if ((a & 31U) == 0) {
     ccso->CcsoLumaSizeLog2 = 7;
   } else {
     ccso->CcsoLumaSizeLog2 = 6;

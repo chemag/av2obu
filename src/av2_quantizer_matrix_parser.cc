@@ -28,7 +28,7 @@ const uint32_t kQmHeight[3] = {8, 4, 8};
 // get_scan( txSz, TX_CLASS_2D ) (Section 5.20.7.30), for the 8x8, 8x4, and
 // 4x8 sizes: the raster positions (y * w + x) in scan order
 std::vector<uint32_t> GetScan2D(uint32_t w, uint32_t h) {
-  std::vector<uint32_t> out(w * h);
+  std::vector<uint32_t> out(size_t{w} * h);
   int32_t x = 0;
   int32_t y = 0;
   for (uint32_t c = 0; c < w * h; c++) {
@@ -118,7 +118,7 @@ bool ParseUserDefinedQm(BitBuffer* bb, uint32_t t, uint32_t plane,
       qm.quant_delta.push_back(quant_delta);
       uint32_t quant2 =
           static_cast<uint32_t>(static_cast<int64_t>(quant) + quant_delta) &
-          255;
+          255U;
       if (quant2 == 0) {
         coef_repeat = true;
       } else {

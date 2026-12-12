@@ -17,8 +17,10 @@
 namespace av2obu {
 
 namespace {
-const int32_t kDefaultWarpParams[kNumGmParams] = {
-    0, 0, 1 << kWarpedModelPrecBits, 0, 0, 1 << kWarpedModelPrecBits};
+const int32_t kWarpedModelOne =
+    static_cast<int32_t>(1U << kWarpedModelPrecBits);
+const int32_t kDefaultWarpParams[kNumGmParams] = {0, 0, kWarpedModelOne,
+                                                  0, 0, kWarpedModelOne};
 const uint32_t kGmTransPrecDiff = kWarpedModelPrecBits - kGmTransPrecBits;
 const uint32_t kGmAlphaPrecDiff = kWarpedModelPrecBits - kGmAlphaPrecBits;
 // Section 5.18.9.1: Param_Shift[], Param_Min[], and Param_Max[]
@@ -88,7 +90,7 @@ std::array<int32_t, kNumGmParams> ScaleWarpModel(
   }
   for (uint32_t i = 0; i < kNumGmParams; i++) {
     int32_t center = kDefaultWarpParams[i];
-    int32_t limit = (1 << 22) - 1;
+    int32_t limit = static_cast<int32_t>((1U << 22U) - 1U);
     int32_t input = Clip3(-limit, limit, base_params[i] - center);
     uint32_t div_shift;
     int32_t div_factor;
@@ -96,7 +98,8 @@ std::array<int32_t, kNumGmParams> ScaleWarpModel(
     int64_t scaled =
         Round2Signed(static_cast<int64_t>(input) * div_factor, div_shift);
     int32_t output = Round2Signed(scaled * dist, kParamShift[i]);
-    output = Clip3(-kParamMax[i], kParamMax[i], output) * (1 << kParamShift[i]);
+    output = Clip3(-kParamMax[i], kParamMax[i], output) *
+             static_cast<int32_t>(1U << kParamShift[i]);
     params[i] = center + output;
   }
   return params;
@@ -221,14 +224,19 @@ Av2GlobalMotionParamsParser::ParseGlobalMotionParams(
           mx = kGmTransMax;
         }
         uint32_t prec_diff = kWarpedModelPrecBits - prec_bits;
-        int32_t round = ((idx % 3) == 2) ? (1 << kWarpedModelPrecBits) : 0;
-        int32_t sub = ((idx % 3) == 2) ? (1 << prec_bits) : 0;
+        int32_t round = ((idx % 3) == 2) ? kWarpedModelOne : 0;
+        int32_t sub =
+            ((idx % 3) == 2) ? static_cast<int32_t>(1U << prec_bits) : 0;
+        // PrevGmParams can be negative, and the spec's >> is an arithmetic
+        // right shift, which is what >> does on a signed value here
+        // NOLINTNEXTLINE(bugprone-signed-bitwise)
         int32_t r = (prev_gm_params[idx] >> prec_diff) - sub;
         int32_t value;
         if (!DecodeSignedSubexpWithRef(bit_buffer, -mx, mx + 1, r, 3, value)) {
           return false;
         }
-        gm->gm_params[ref][idx] = value * (1 << prec_diff) + round;
+        gm->gm_params[ref][idx] =
+            value * static_cast<int32_t>(1U << prec_diff) + round;
         return true;
       };
       if (!read_global_param(2) || !read_global_param(3)) {

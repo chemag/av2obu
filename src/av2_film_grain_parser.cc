@@ -67,7 +67,8 @@ bool ParseArCoeffs(BitBuffer* bb, uint32_t& bits_minus_5, uint32_t num_pos,
     if (!ReadF(bb, bits, coeff)) {
       return false;
     }
-    coeffs.push_back(static_cast<int32_t>(coeff) - (1 << (bits - 1)));
+    coeffs.push_back(static_cast<int32_t>(coeff) -
+                     static_cast<int32_t>(1U << (bits - 1)));
   }
   return true;
 }
