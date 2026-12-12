@@ -16,6 +16,7 @@ add_library(av2obu
     av2_obu_header_parser.cc
     av2_timing_info_parser.cc
     av2_seg_info_parser.cc
+    av2_tile_info_parser.cc
 )
 
 target_include_directories(av2obu PUBLIC ../include/)
