@@ -73,6 +73,86 @@ if(POLICY CMP0077)
   cmake_policy(SET CMP0077 NEW)
 endif()
 
+option(BUILD_CLANG_FUZZER "Build clang fuzzer sanitizer targets" OFF)
+
+if(BUILD_CLANG_FUZZER)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "BUILD_CLANG_FUZZER requires Clang (found ${CMAKE_CXX_COMPILER_ID})")
+  endif()
+  # These have to be set here, before add_subdirectory(src):
+  # add_compile_options() only reaches the targets of the directory it is
+  # called from and of the subdirectories added after it, so setting them
+  # in fuzz/ leaves the library (built in src/) with no sanitizer and no
+  # coverage instrumentation. The fuzzers then link an uninstrumented
+  # libav2obu: libFuzzer gets no feedback from the parsers and mutates
+  # blind, and a memory error inside a parser goes unreported.
+  #
+  # What each piece buys, for a parser walking attacker-controlled bits:
+  #
+  # address
+  #     AddressSanitizer: reads off the end of a OBU, use after free
+  #     of a parser state.
+  # undefined
+  #     The UBSan default group: signed overflow, oversized shift counts,
+  #     misaligned and null pointer use, out of range enum and bool loads,
+  #     and conversions of a non-representable float.
+  # unsigned-integer-overflow
+  #     Not in that group, and not undefined behaviour: unsigned
+  #     wraparound is well defined. It is still a bug when a length or an
+  #     offset computed from the bitstream wraps instead of being
+  #     rejected.
+  # implicit-conversion
+  #     Also well defined, also usually wrong here: a 32 bit field
+  #     silently narrowed to 8 or 16 bits loses the value the bitstream
+  #     asked for. A truncation that is deliberate is written as an
+  #     explicit static_cast, which this check ignores by design.
+  # unsigned-shift-base
+  #     In neither group. Catches a left shift that overflows an unsigned
+  #     type, which is this parser's shape exactly: the bit buffer masks
+  #     with 0xFF << shift and 1 << bit_count, where the shift comes from
+  #     a width the bitstream chose.
+  # local-bounds
+  #     Out of range indexing of a local array that array-bounds cannot
+  #     rule out statically. This one cannot be made recoverable: it
+  #     traps, so it dies on SIGILL with no diagnostic. A libFuzzer
+  #     artifact with no message at all is likely to be this.
+  # float-divide-by-zero
+  #     Well defined too, it yields an infinity, but in a framerate or
+  #     aspect ratio it means a zero denominator was read and not checked.
+  # fuzzer-no-link
+  #     Coverage instrumentation for the library without libFuzzer's
+  #     main(); the fuzz targets link that themselves.
+  #
+  # Recoverable or fatal. UBSan defaults to recoverable: it prints to
+  # stderr and lets the process continue, so libFuzzer never sees a crash
+  # and writes no artifact. no-sanitize-recover puts the undefined group
+  # at parity with ASan, which aborts.
+  #
+  # The three named in -fsanitize-recover stay recoverable, so that a
+  # noisy one cannot end a campaign. float-divide-by-zero is recoverable
+  # as well, without being named: it is outside the undefined group, so
+  # the -fno- above never reaches it. local-bounds is the exception that
+  # cannot be either, as noted above. Reports are clean today, so
+  # promoting the recoverable ones to fatal is a reasonable next step and
+  # a separate change. Order matters, the later -fsanitize-recover wins
+  # over the earlier -fno-.
+  set(AV2OBU_SAN_FLAGS
+      -fsanitize=address,undefined,unsigned-integer-overflow,implicit-conversion,unsigned-shift-base,local-bounds,float-divide-by-zero
+      -fno-sanitize-recover=undefined
+      -fsanitize-recover=unsigned-integer-overflow,implicit-conversion,unsigned-shift-base)
+  add_compile_options(${AV2OBU_SAN_FLAGS} -fsanitize=fuzzer-no-link)
+  add_link_options(${AV2OBU_SAN_FLAGS})
+  # Optimize the fuzz build (-O1), whatever CMAKE_BUILD_TYPE says. At -O0,
+  # with the sanitizers and coverage instrumentation, the inlined standard
+  # library helpers (vector, shared_ptr, string) are instrumented call by
+  # call, and the fuzzers run 5 to 13 times slower. -O1 keeps the code
+  # close enough to the source for usable sanitizer reports, and -g keeps
+  # their symbols. These come after the build type flags (e.g. -O0 in
+  # Debug), so they win.
+  add_compile_options(-O1 -g)
+endif()
+
+
 # Recurse into source code subdirectories.
 add_subdirectory(src)
 add_subdirectory(tools)
@@ -80,6 +160,10 @@ option(BUILD_AV2_TESTS "Build av2 gtests" ON)
 if(BUILD_AV2_TESTS)
   enable_testing()
   add_subdirectory(test)
+endif()
+
+if(BUILD_CLANG_FUZZER)
+  add_subdirectory(fuzz)
 endif()
 
 # install targets
