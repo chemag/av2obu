@@ -100,7 +100,7 @@ std::string FrameTypeToString(uint32_t frame_type);
 
 // Section 6.16.3 ("Metadata group OBU semantics"), Table 6.17
 // ("metadata_type values and layer-specific status").
-enum MetadataType : uint32_t {
+enum MetadataType : uint8_t {
   METADATA_TYPE_RESERVED_0 = 0,
   METADATA_TYPE_HDR_CLL = 1,
   METADATA_TYPE_HDR_MDCV = 2,

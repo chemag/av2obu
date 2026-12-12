@@ -20,7 +20,7 @@ namespace av2obu {
 class Av2AtlasSegmentInfoParser {
  public:
   // ats_atlas_segment_mode_idc values (Section 6.9)
-  enum AtlasSegmentMode : uint32_t {
+  enum AtlasSegmentMode : uint8_t {
     ENHANCED_ATLAS = 0,
     BASIC_ATLAS = 1,
     SINGLE_ATLAS = 2,
