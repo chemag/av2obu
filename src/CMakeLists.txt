@@ -25,6 +25,7 @@ add_library(av2obu
     av2_operating_point_set_parser.cc
     av2_buffer_removal_timing_parser.cc
     av2_quantizer_matrix_parser.cc
+    av2_film_grain_parser.cc
 )
 
 target_include_directories(av2obu PUBLIC ../include/)
