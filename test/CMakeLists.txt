@@ -16,3 +16,4 @@ function(add_av2obu_test TARGET)
 endfunction()
 
 add_av2obu_test(av2_common_unittest)
+add_av2obu_test(av2_obu_header_parser_unittest)
