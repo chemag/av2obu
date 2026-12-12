@@ -348,22 +348,46 @@ struct Parse {
   }
 
   // compute_image_size() (Section 5.18.4.4)
-  void ComputeImageSize() {
+  bool ComputeImageSize() {
     fh->MiCols = 2 * ((fh->FrameWidth + 7) >> 3);
     fh->MiRows = 2 * ((fh->FrameHeight + 7) >> 3);
-    uint64_t max_w = sh->max_frame_width_minus_1 + 1;
-    uint64_t max_h = sh->max_frame_height_minus_1 + 1;
-    uint64_t crop_left =
-        sh->seq_cropping_win_left_offset * fh->FrameWidth / max_w;
-    uint64_t crop_right = fh->FrameWidth - sh->seq_cropping_win_right_offset *
-                                               fh->FrameWidth / max_w;
-    uint64_t crop_top =
-        sh->seq_cropping_win_top_offset * fh->FrameHeight / max_h;
-    uint64_t crop_bottom =
-        fh->FrameHeight -
-        sh->seq_cropping_win_bottom_offset * fh->FrameHeight / max_h;
-    fh->CropWidth = static_cast<uint32_t>(crop_right - crop_left);
-    fh->CropHeight = static_cast<uint32_t>(crop_bottom - crop_top);
+    // The products are taken in uint64_t, and the differences in int64_t:
+    // each offset is at most the maximum frame size minus 1 (Section
+    // 6.4.1), but nothing bounds their sum, so the cropping window can be
+    // empty or inverted (e.g. left and right offsets of 100 with a maximum
+    // width of 176).
+    const uint64_t max_w = uint64_t{sh->max_frame_width_minus_1} + 1;
+    const uint64_t max_h = uint64_t{sh->max_frame_height_minus_1} + 1;
+    const uint64_t width = fh->FrameWidth;
+    const uint64_t height = fh->FrameHeight;
+    const int64_t crop_left = static_cast<int64_t>(
+        uint64_t{sh->seq_cropping_win_left_offset} * width / max_w);
+    const int64_t crop_right =
+        static_cast<int64_t>(width) -
+        static_cast<int64_t>(uint64_t{sh->seq_cropping_win_right_offset} *
+                             width / max_w);
+    const int64_t crop_top = static_cast<int64_t>(
+        uint64_t{sh->seq_cropping_win_top_offset} * height / max_h);
+    const int64_t crop_bottom =
+        static_cast<int64_t>(height) -
+        static_cast<int64_t>(uint64_t{sh->seq_cropping_win_bottom_offset} *
+                             height / max_h);
+    const int64_t crop_width = crop_right - crop_left;
+    const int64_t crop_height = crop_bottom - crop_top;
+    // Section 6.17.4.4: "It is a requirement of bitstream conformance that:
+    // CropWidth is greater than 0. CropHeight is greater than 0."
+    if (crop_width <= 0 || crop_height <= 0) {
+#ifdef FPRINT_ERRORS
+      fprintf(stderr,
+              "invalid cropping window: CropWidth %" PRId64
+              ", CropHeight %" PRId64 "\n",
+              crop_width, crop_height);
+#endif  // FPRINT_ERRORS
+      return false;
+    }
+    fh->CropWidth = static_cast<uint32_t>(crop_width);
+    fh->CropHeight = static_cast<uint32_t>(crop_height);
+    return true;
   }
 
   // frame_size() (Section 5.18.4.1)
@@ -386,8 +410,7 @@ struct Parse {
         fh->FrameHeight = sh->max_frame_height_minus_1 + 1;
       }
     }
-    ComputeImageSize();
-    return true;
+    return ComputeImageSize();
   }
 
   // screen_content_params() (Section 5.18.3.3)
@@ -934,7 +957,9 @@ bool Parse::ParseRest() {
                                 fh->bridge_frame_width_minus_1 + 1);
       fh->FrameHeight = std::min(bridge_ref.RefFrameHeight,
                                  fh->bridge_frame_height_minus_1 + 1);
-      ComputeImageSize();
+      if (!ComputeImageSize()) {
+        return false;
+      }
     } else if (fh->frame_size_override_flag && fh->FrameType != SWITCH_FRAME) {
       // frame_size_with_refs() (Section 5.18.4.3)
       uint32_t found_ref = 0;
@@ -953,8 +978,8 @@ bool Parse::ParseRest() {
         if (!FrameSize()) {
           return false;
         }
-      } else {
-        ComputeImageSize();
+      } else if (!ComputeImageSize()) {
+        return false;
       }
     } else {
       if (!FrameSize()) {

@@ -105,4 +105,54 @@ TEST_F(Av2BitstreamParserTest, TestInterFrameWithoutReferences) {
   EXPECT_EQ(0, frame_header->NumTotalRefs);
 }
 
+TEST_F(Av2BitstreamParserTest, TestInvalidCroppingWindow) {
+  // the first temporal unit of av2.crop.ivf (with the key frame tile data
+  // truncated), with the sequence cropping window offsets changed to 100
+  // (left and right, for a maximum width of 176) and 80 (top and bottom,
+  // for a maximum height of 144). Each offset is valid (Section 6.4.1),
+  // but the window is inverted, and Section 6.17.4.4 requires CropWidth and
+  // CropHeight to be greater than 0. compute_image_size() used to compute
+  // them in uint64_t, which wrapped (an unsigned overflow report in the
+  // fuzzers): the frame header must now be rejected.
+  // fuzzer::conv: data
+  const uint8_t buffer[] = {
+      // clang-format off
+      0x01, 0x08, 0x1f, 0x04, 0x80, 0x0a, 0x00, 0x1d,
+      0xeb, 0xe3, 0xe0, 0x65, 0x03, 0x28, 0x14, 0x40,
+      0xa2, 0x1e, 0x60, 0x00, 0x00, 0x0e, 0x6e, 0xe6,
+      0x80, 0x9a, 0xbf, 0x3b, 0xbf, 0x52, 0x6e, 0x65,
+      0x68, 0x40, 0xb1, 0x80, 0x00, 0x10, 0xe0, 0x05,
+      0xc6, 0x00, 0x45, 0x04, 0x41, 0x53, 0x00, 0xf5,
+      0x88, 0x77, 0xe6, 0xc5, 0x4c, 0x07, 0x37, 0xf2,
+      0xc8, 0xcc, 0x9e, 0x1f, 0xd2, 0xd8, 0xf2, 0xb4,
+      0x38, 0xa2, 0x33, 0x96, 0xc2, 0x0b, 0x96, 0x41,
+      0xe0, 0x3c, 0x9e, 0x6b, 0x0a, 0x77, 0xae, 0x5e,
+      0xef, 0xc6, 0x29, 0x6b, 0xdc, 0x4c
+      // clang-format on
+  };
+
+  // fuzzer::conv: begin
+  ParsingOptions parsing_options;
+  auto bitstream = Av2BitstreamParser::ParseBitstream(buffer, arraysize(buffer),
+                                                      parsing_options);
+  // fuzzer::conv: end
+
+  ASSERT_TRUE(bitstream != nullptr);
+
+  ASSERT_EQ(3, bitstream->obus.size());
+  EXPECT_EQ(OBU_SEQUENCE_HEADER, bitstream->obus[1]->obu_header->obu_type);
+  ASSERT_TRUE(bitstream->obus[1]->payload_parsed);
+  const auto& sequence_header = bitstream->obus[1]->sequence_header;
+  ASSERT_TRUE(sequence_header != nullptr);
+  EXPECT_EQ(175, sequence_header->max_frame_width_minus_1);
+  EXPECT_EQ(143, sequence_header->max_frame_height_minus_1);
+  EXPECT_EQ(1, sequence_header->seq_cropping_window_present_flag);
+  EXPECT_EQ(100, sequence_header->seq_cropping_win_left_offset);
+  EXPECT_EQ(100, sequence_header->seq_cropping_win_right_offset);
+  EXPECT_EQ(80, sequence_header->seq_cropping_win_top_offset);
+  EXPECT_EQ(80, sequence_header->seq_cropping_win_bottom_offset);
+  EXPECT_EQ(OBU_CLOSED_LOOP_KEY, bitstream->obus[2]->obu_header->obu_type);
+  EXPECT_FALSE(bitstream->obus[2]->payload_parsed);
+}
+
 }  // namespace av2obu
