@@ -270,6 +270,12 @@ std::unique_ptr<Av2LrParamsParser::WienerNsFilterState> ReadFrameWienerNsFilter(
     } else {
       group = pred_group;
     }
+    // group_bit is 1 bit and pred_group at most 2, so group is at most 2:
+    // say so, rather than leave the index into group_counts to the reader
+    // (and to the static analyzer, which cannot see the 1 bit read)
+    if (group >= 3) {
+      return nullptr;
+    }
     uint32_t n = group_counts[group];
     int32_t ref = static_cast<int32_t>(group_base[group] + (n >> 1U));
     uint32_t match_index;
