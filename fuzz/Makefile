@@ -40,4 +40,4 @@ av2_%_fuzzer.cc: ../test/av2_%_unittest.cc converter.py
 	./converter.py $< ./
 
 clean:
-	\rm -rf $(FUZZERS) corpus/
+	\rm -rf $(FUZZERS)

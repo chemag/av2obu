@@ -217,6 +217,10 @@ The fuzzers (`fuzz/`) are auto-generated from the unit tests with
 `fuzzer::conv: begin` and `fuzzer::conv: end` markers becomes the fuzzer,
 and the `fuzzer::conv: data` buffers become the seed corpus (`fuzz/corpus/`).
 See the h264nal `fuzz/README.md` for details.
+The corpus (the seeds plus the coverage the fuzzing campaigns found) lives
+in the [av2obu-fuzzcorpus](https://github.com/chemag/av2obu-fuzzcorpus) repo,
+as the `fuzz/corpus` submodule, not checked out by default: get it with
+`git submodule update --init --checkout --depth 1 -- fuzz/corpus`.
 
 The fuzz build (`-DBUILD_CLANG_FUZZER=ON`) enables UBSan's
 unsigned-integer-overflow and implicit-conversion checks, which are
