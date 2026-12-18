@@ -16,8 +16,22 @@
 namespace av2obu {
 
 namespace {
-// a limit on the number of regions/segments, to bound the parser memory
-const uint32_t kMaxAtlasCount = 1U << 16U;
+// Section 6.9.6 ("Atlas basic info semantics"), which Sections 6.9.3.2 and
+// 6.9.4 refer to for the enhanced and the multistream atlas: "It is a
+// requirement of bitstream conformance that ats_num_atlas_segments_minus_1
+// is less than MAX_NUM_ATLAS_SEGMENTS."
+bool CheckNumAtlasSegments(uint32_t num_atlas_segments_minus_1) noexcept {
+  if (num_atlas_segments_minus_1 >= kMaxNumAtlasSegments) {
+#ifdef FPRINT_ERRORS
+    fprintf(stderr,
+            "invalid ats_num_atlas_segments_minus_1: %" PRIu32
+            " (must be less than %" PRIu32 ")\n",
+            num_atlas_segments_minus_1, kMaxNumAtlasSegments);
+#endif  // FPRINT_ERRORS
+    return false;
+  }
+  return true;
+}
 }  // namespace
 
 // Parse the atlas segment info OBU from the supplied buffer.
@@ -53,18 +67,44 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
   }
   if (mode == ENHANCED_ATLAS) {
     // ats_region_info( xAId ) (Section 5.9.2.1)
-    if (!ReadUvlc(bb, ats->ats_num_region_columns_minus_1) ||
-        !ReadUvlc(bb, ats->ats_num_region_rows_minus_1) ||
-        !ReadF(bb, 1, ats->ats_uniform_spacing_flag)) {
+    if (!ReadUvlc(bb, ats->ats_num_region_columns_minus_1)) {
       return nullptr;
     }
-    uint64_t cols = uint64_t{ats->ats_num_region_columns_minus_1} + 1;
-    uint64_t rows = uint64_t{ats->ats_num_region_rows_minus_1} + 1;
-    if (cols * rows > kMaxAtlasCount) {
+    // Section 6.9.3.1: "It is a requirement of bitstream conformance that
+    // ats_num_region_columns_minus_1 is less than MAX_ATLAS_COLS."
+    if (ats->ats_num_region_columns_minus_1 >= kMaxAtlasCols) {
+#ifdef FPRINT_ERRORS
+      fprintf(stderr,
+              "invalid ats_num_region_columns_minus_1: %" PRIu32
+              " (must be less than %" PRIu32 ")\n",
+              ats->ats_num_region_columns_minus_1, kMaxAtlasCols);
+#endif  // FPRINT_ERRORS
       return nullptr;
     }
+    if (!ReadUvlc(bb, ats->ats_num_region_rows_minus_1)) {
+      return nullptr;
+    }
+    // Section 6.9.3.1: "It is a requirement of bitstream conformance that
+    // ats_num_region_rows_minus_1 is less than MAX_ATLAS_ROWS."
+    if (ats->ats_num_region_rows_minus_1 >= kMaxAtlasRows) {
+#ifdef FPRINT_ERRORS
+      fprintf(stderr,
+              "invalid ats_num_region_rows_minus_1: %" PRIu32
+              " (must be less than %" PRIu32 ")\n",
+              ats->ats_num_region_rows_minus_1, kMaxAtlasRows);
+#endif  // FPRINT_ERRORS
+      return nullptr;
+    }
+    if (!ReadF(bb, 1, ats->ats_uniform_spacing_flag)) {
+      return nullptr;
+    }
+    // at most MAX_ATLAS_COLS x MAX_ATLAS_ROWS (4096) regions
+    uint32_t cols = ats->ats_num_region_columns_minus_1 + 1;
+    uint32_t rows = ats->ats_num_region_rows_minus_1 + 1;
+    // NumRegionsInAtlas[ xAId ]
+    uint32_t num_regions = cols * rows;
     if (!ats->ats_uniform_spacing_flag) {
-      for (uint64_t i = 0; i < cols; i++) {
+      for (uint32_t i = 0; i < cols; i++) {
         uint32_t v;
         if (!ReadUvlc(bb, v)) {
           return nullptr;
@@ -72,7 +112,7 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
         ats->ats_column_width_minus_1.push_back(v);
         ats->AtlasWidth += uint64_t{v} + 1;
       }
-      for (uint64_t i = 0; i < rows; i++) {
+      for (uint32_t i = 0; i < rows; i++) {
         uint32_t v;
         if (!ReadUvlc(bb, v)) {
           return nullptr;
@@ -94,7 +134,7 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
     }
     if (!ats->ats_single_region_per_atlas_segment_flag) {
       if (!ReadUvlc(bb, ats->num_atlas_segments_minus_1) ||
-          ats->num_atlas_segments_minus_1 >= kMaxAtlasCount) {
+          !CheckNumAtlasSegments(ats->num_atlas_segments_minus_1)) {
         return nullptr;
       }
       for (uint32_t i = 0; i <= ats->num_atlas_segments_minus_1; i++) {
@@ -108,7 +148,21 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
         ats->region_segments.push_back(segment);
       }
     } else {
-      ats->num_atlas_segments_minus_1 = static_cast<uint32_t>(cols * rows - 1);
+      // Section 6.9.3.2: "If ats_single_region_per_atlas_segment_flag[ xAId ]
+      // is equal to 1, it is a requirement of bitstream conformance that
+      // NumRegionsInAtlas[ xAId ] is less than or equal to
+      // MAX_NUM_ATLAS_SEGMENTS."
+      if (num_regions > kMaxNumAtlasSegments) {
+#ifdef FPRINT_ERRORS
+        fprintf(stderr,
+                "invalid NumRegionsInAtlas: %" PRIu32
+                " (must be at most %" PRIu32
+                " with ats_single_region_per_atlas_segment_flag)\n",
+                num_regions, kMaxNumAtlasSegments);
+#endif  // FPRINT_ERRORS
+        return nullptr;
+      }
+      ats->num_atlas_segments_minus_1 = num_regions - 1;
     }
     ats->NumSegments = ats->num_atlas_segments_minus_1 + 1;
   } else if (mode == BASIC_ATLAS) {
@@ -116,7 +170,7 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
     if (!ReadF(bb, 1, ats->ats_stream_id_present) ||
         !ReadUvlc(bb, ats->width) || !ReadUvlc(bb, ats->height) ||
         !ReadUvlc(bb, ats->num_atlas_segments_minus_1) ||
-        ats->num_atlas_segments_minus_1 >= kMaxAtlasCount) {
+        !CheckNumAtlasSegments(ats->num_atlas_segments_minus_1)) {
       return nullptr;
     }
     ats->AtlasWidth = ats->width;
@@ -147,7 +201,7 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
     bool alpha = (mode == MULTISTREAM_ALPHA_ATLAS);
     if (!ReadUvlc(bb, ats->width) || !ReadUvlc(bb, ats->height) ||
         !ReadUvlc(bb, ats->num_atlas_segments_minus_1) ||
-        ats->num_atlas_segments_minus_1 >= kMaxAtlasCount) {
+        !CheckNumAtlasSegments(ats->num_atlas_segments_minus_1)) {
       return nullptr;
     }
     ats->AtlasWidth = ats->width;

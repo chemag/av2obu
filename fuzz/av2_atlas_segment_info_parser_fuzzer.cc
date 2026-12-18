@@ -8,6 +8,8 @@
 // Do not edit directly.
 
 #include "av2_atlas_segment_info_parser.h"
+#include <cstdint>
+#include <vector>
 #include "av2_common.h"
 #include "rtc_common.h"
 
