@@ -104,6 +104,8 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
     // NumRegionsInAtlas[ xAId ]
     uint32_t num_regions = cols * rows;
     if (!ats->ats_uniform_spacing_flag) {
+      ats->ats_column_width_minus_1.reserve(cols);
+      ats->ats_row_height_minus_1.reserve(rows);
       for (uint32_t i = 0; i < cols; i++) {
         uint32_t v;
         if (!ReadUvlc(bb, v)) {
@@ -137,6 +139,7 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
           !CheckNumAtlasSegments(ats->num_atlas_segments_minus_1)) {
         return nullptr;
       }
+      ats->region_segments.reserve(ats->num_atlas_segments_minus_1 + 1);
       for (uint32_t i = 0; i <= ats->num_atlas_segments_minus_1; i++) {
         RegionSegment segment;
         if (!ReadUvlc(bb, segment.ats_top_left_region_column) ||
@@ -175,6 +178,7 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
     }
     ats->AtlasWidth = ats->width;
     ats->AtlasHeight = ats->height;
+    ats->segments.reserve(ats->num_atlas_segments_minus_1 + 1);
     for (uint32_t i = 0; i <= ats->num_atlas_segments_minus_1; i++) {
       Segment segment;
       if (ats->ats_stream_id_present &&
@@ -219,6 +223,7 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
         return nullptr;
       }
     }
+    ats->segments.reserve(ats->num_atlas_segments_minus_1 + 1);
     for (uint32_t i = 0; i <= ats->num_atlas_segments_minus_1; i++) {
       Segment segment;
       if (!ReadF(bb, 5, segment.input_stream_id) ||
@@ -249,6 +254,11 @@ Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(
   if (!ReadF(bb, 1, ats->ats_signaled_atlas_segment_ids_flag)) {
     return nullptr;
   }
+  // NumSegments is at most MAX_NUM_ATLAS_SEGMENTS (256) in every mode. With
+  // ats_signaled_atlas_segment_ids_flag equal to 0 the ids are not coded,
+  // and the loop reads no bits: the vector is filled with the inferred ids
+  // (ats_atlas_segment_id[ i ] = i), for API stability.
+  ats->ats_atlas_segment_id.reserve(ats->NumSegments);
   for (uint32_t i = 0; i < ats->NumSegments; i++) {
     uint32_t id = i;
     if (ats->ats_signaled_atlas_segment_ids_flag && !ReadF(bb, 8, id)) {

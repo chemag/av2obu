@@ -379,6 +379,30 @@ TEST_F(Av2AtlasSegmentInfoParserTest, TestNumAtlasSegmentsBound) {
   }
 }
 
+TEST_F(Av2AtlasSegmentInfoParserTest, TestSegmentIds) {
+  // ats_label_segment_info() (Section 5.9.1): unsignaled segment ids are
+  // inferred to be the segment index, and signaled ones are read in order
+  auto buffer = EnhancedSingleRegionAtlas(16, 16);
+  auto ats = Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(buffer.data(),
+                                                              buffer.size(), 0);
+  ASSERT_TRUE(ats != nullptr);
+  EXPECT_EQ(0, ats->ats_signaled_atlas_segment_ids_flag);
+  std::vector<uint32_t> expected(256);
+  for (uint32_t i = 0; i < 256; i++) {
+    expected[i] = i;
+  }
+  EXPECT_EQ(expected, ats->ats_atlas_segment_id);
+
+  buffer = AtlasWithSegments(kBasic, 3);
+  ats = Av2AtlasSegmentInfoParser::ParseAtlasSegmentInfo(buffer.data(),
+                                                         buffer.size(), 0);
+  ASSERT_TRUE(ats != nullptr);
+  EXPECT_EQ(1, ats->ats_signaled_atlas_segment_ids_flag);
+  EXPECT_THAT(ats->ats_atlas_segment_id, ::testing::ElementsAre(0, 1, 2));
+  ASSERT_EQ(3, ats->segments.size());
+  EXPECT_EQ(64, ats->segments[2].width);
+}
+
 TEST_F(Av2AtlasSegmentInfoParserTest, TestTooManyRegionRows) {
   // fuzzer-grown input: an ENHANCED_ATLAS with 1 x 57343 regions, one
   // segment per region, and unsignaled segment ids. The parser used to
