@@ -218,6 +218,24 @@ The fuzzers (`fuzz/`) are auto-generated from the unit tests with
 and the `fuzzer::conv: data` buffers become the seed corpus (`fuzz/corpus/`).
 See the h264nal `fuzz/README.md` for details.
 
+The fuzz build (`-DBUILD_CLANG_FUZZER=ON`) enables UBSan's
+unsigned-integer-overflow and implicit-conversion checks, which are
+recoverable: a report is printed, and the run goes on. libstdc++ has some
+unsigned arithmetic that wraps on purpose, and the checks flag it inside
+its own headers, e.g. `std::__do_uninit_fill_n()` (`stl_uninitialized.h`),
+which every `std::vector(n, value)` and `assign(n, value)` reaches. These
+are not av2obu bugs. `fuzz/ubsan.supp` suppresses them (one entry per
+libstdc++ header, with the reason). Run the fuzzers, and the instrumented
+unit tests, with it (the path is relative to the current directory):
+
+```
+$ UBSAN_OPTIONS=suppressions=fuzz/ubsan.supp build/fuzz/<name>_fuzzer ...
+```
+
+UBSan applies suppressions to recoverable checks only. Add a header to the
+file only after checking that the report is inside the library's own code,
+not a wrap in av2obu passed in.
+
 
 # 6. License
 
